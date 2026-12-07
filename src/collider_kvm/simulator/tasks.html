@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+    <title>Collider local task console</title>
+    <style>
+      :root { color-scheme: light; font-family: system-ui, sans-serif; color: #203041; background: #e8eef4; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; width: 100%; min-height: 100%; }
+      html { height: 100%; }
+      body { display: grid; place-items: center; padding: 16px; }
+      #console { width: min(100%, 580px); border: 1px solid #9aacbc; background: #fff; border-radius: 0; overflow: hidden; }
+      #console-header { background: #203b58; color: #fff; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      #brand { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+      #variant-caption { color: #d6e6f6; font-size: 11px; }
+      main { padding: 20px; }
+      h1 { margin: 0 0 8px; font-size: 24px; line-height: 1.2; }
+      p { margin: 0 0 14px; font-size: 14px; line-height: 1.4; }
+      #task-detail { color: #536779; }
+      #task-status { margin: 0 0 14px; padding: 10px 12px; background: #edf3f8; border-left: 3px solid #466e93; font-size: 14px; line-height: 1.45; }
+      #task-status strong { display: block; }
+      #validation-message { padding: 8px 10px; color: #8b261d; border: 1px solid #cf8d85; background: #fff0ed; }
+      .choices { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+      .choice { text-align: left; width: 100%; }
+      button { min-height: 40px; padding: 9px 14px; border: 1px solid #7a93ab; border-radius: 0; background: #f3f7fa; color: #203b58; font: inherit; font-size: 14px; cursor: pointer; }
+      button:hover { background: #e2edf6; }
+      button[aria-pressed="true"] { background: #d9eddf; border-color: #477c59; }
+      button.primary { color: #fff; background: #2e5f89; border-color: #2e5f89; }
+      button.primary:hover { background: #244e73; }
+      button:focus-visible, input:focus-visible { outline: 3px solid #c4720b; outline-offset: 3px; }
+      label.check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 14px; padding: 8px 10px; background: #f5f7f9; font-size: 14px; cursor: pointer; }
+      input[type="checkbox"] { width: 19px; height: 19px; margin: 0; accent-color: #2e5f89; }
+      .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+      .note { color: #536779; font-size: 12px; margin: 12px 0 0; }
+      body.heldout { background: #182d30; color: #e4eeeb; padding: 12px; }
+      .heldout #console { width: min(100%, 608px); display: grid; grid-template-columns: 126px 1fr; border-radius: 0; border-color: #658780; background: #203e3f; }
+      .heldout #console-header { background: #10292b; padding: 22px 12px; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 12px; }
+      .heldout #brand { font-size: 13px; line-height: 1.5; letter-spacing: .03em; }
+      .heldout #variant-caption { color: #9bbdb5; line-height: 1.5; }
+      .heldout main { padding: 18px; }
+      .heldout h1 { font-size: 23px; }
+      .heldout #task-detail, .heldout .note { color: #b4cbc5; }
+      .heldout #task-status { color: #e4eeeb; background: #2c5050; border-color: #8ec7b2; }
+      .heldout button { color: #dcece4; background: #2d4f4d; border-color: #7a9e91; border-radius: 0; }
+      .heldout button:hover { background: #416a62; }
+      .heldout button.primary { color: #112b29; background: #a5d2b9; border-color: #a5d2b9; }
+      .heldout button.primary:hover { background: #c3e6d3; }
+      .heldout button[aria-pressed="true"] { background: #5f8171; border-color: #d0ecda; }
+      .heldout label.check { background: #2c5050; }
+      .heldout .actions { justify-content: flex-start; flex-direction: row-reverse; }
+      #render-marker { position: fixed; left: 0; top: 0; width: 1px; height: 1px; z-index: 2147483647; pointer-events: none; image-rendering: pixelated; }
+      @media (max-width: 480px) { body { padding: 8px; } main { padding: 14px; } .heldout #console { grid-template-columns: 88px 1fr; } .heldout main { padding: 12px; } h1, .heldout h1 { font-size: 20px; } }
+    </style>
+  </head>
+  <body>
+    <div id="console">
+      <header id="console-header"><span id="brand">Collider local systems</span><span id="variant-caption">Configuration utility</span></header>
+      <main id="screen" aria-labelledby="screen-title"></main>
+    </div>
+    <canvas id="render-marker" width="1" height="1" aria-hidden="true"></canvas>
+    <script>
+      "use strict";
+      (() => {
+        // This is a private app/harness interface, never an agent tool. Every
+        // task transition below is a normal browser event from visible controls.
+        const STORAGE_KEY = "collider-task-fixture-v2";
+        const KINDS = [
+          "persist-setting", "setup-wizard", "boot-entry", "synthetic-install"
+        ];
+        const VARIANTS = ["dev-classic", "heldout-console"];
+        const SCREENS = [
+          "setting", "wizard-profile", "wizard-options", "wizard-review",
+          "wizard-complete", "boot-menu", "boot-installer", "boot-local",
+          "install-disk", "install-review", "install-complete", "install-booted"
+        ];
+        const CONFIG_FIELDS = [
+          "version", "kind", "seed", "variant", "target_enabled",
+          "target_profile", "target_boot", "target_disk", "initial_enabled",
+          "reverse_choices"
+        ];
+        const STATE_FIELDS = [
+          "version", "kind", "seed", "variant", "boots", "screen",
+          "reboot_requested", "draft_enabled", "saved_enabled", "setting_saved",
+          "setting_saved_boot", "profile", "consent", "wizard_reviewed",
+          "wizard_finished", "boot_choice", "boot_destination", "disk_choice",
+          "installation_confirmed", "installation_written",
+          "installation_written_boot", "installation_booted", "validation_errors",
+          "last_pointer", "last_key"
+        ];
+        const BOOLEAN_FIELDS = [
+          "reboot_requested", "draft_enabled", "saved_enabled", "setting_saved",
+          "consent", "wizard_reviewed", "wizard_finished", "installation_confirmed",
+          "installation_written", "installation_booted"
+        ];
+        const main = document.getElementById("screen");
+        const markerContext = document.getElementById("render-marker").getContext("2d", { alpha: false });
+        const clone = (value) => JSON.parse(JSON.stringify(value));
+        const safeInteger = (value) => Number.isSafeInteger(value) && value >= 0;
+        const validSeed = (seed) => safeInteger(seed) && seed <= 0xFFFFFFFF;
+        const exactFields = (value, fields) => value !== null &&
+          typeof value === "object" && !Array.isArray(value) &&
+          Object.keys(value).length === fields.length &&
+          fields.every((field) => Object.hasOwn(value, field));
+        const nullableEnum = (value, values) => value === null || values.includes(value);
+        function validateConfig(value) {
+          if (!exactFields(value, CONFIG_FIELDS) || value.version !== 2 ||
+              !KINDS.includes(value.kind) || !validSeed(value.seed) ||
+              !VARIANTS.includes(value.variant) ||
+              typeof value.target_enabled !== "boolean" ||
+              !["standard", "secure"].includes(value.target_profile) ||
+              !["installer-a", "installer-b"].includes(value.target_boot) ||
+              !["disk-a", "disk-b"].includes(value.target_disk) ||
+              typeof value.initial_enabled !== "boolean" ||
+              typeof value.reverse_choices !== "boolean") {
+            throw new TypeError("Invalid task configuration");
+          }
+          const canonical = defaultConfig(value.seed, value.kind, value.variant);
+          if (!CONFIG_FIELDS.every((field) => value[field] === canonical[field])) {
+            throw new TypeError("Task configuration must match its versioned catalog");
+          }
+        }
+        function validateSnapshot(value) {
+          if (!exactFields(value, STATE_FIELDS) || value.version !== 2 ||
+              !KINDS.includes(value.kind) || !validSeed(value.seed) ||
+              !VARIANTS.includes(value.variant) || !SCREENS.includes(value.screen) ||
+              !safeInteger(value.boots) || !safeInteger(value.validation_errors) ||
+              !BOOLEAN_FIELDS.every((field) => typeof value[field] === "boolean") ||
+              !(value.setting_saved_boot === null || safeInteger(value.setting_saved_boot)) ||
+              !(value.installation_written_boot === null || safeInteger(value.installation_written_boot)) ||
+              !nullableEnum(value.profile, ["standard", "secure"]) ||
+              !nullableEnum(value.boot_choice, ["installer-a", "installer-b", "local"]) ||
+              !nullableEnum(value.boot_destination, ["installer", "local"]) ||
+              !nullableEnum(value.disk_choice, ["disk-a", "disk-b"]) ||
+              !nullableEnum(value.last_key, ["ENTER", "SPACE", "ESC", "TAB"])) {
+            throw new TypeError("Invalid task snapshot");
+          }
+          if (value.last_pointer !== null &&
+              (!exactFields(value.last_pointer, ["x", "y"]) ||
+               !safeInteger(value.last_pointer.x) || !safeInteger(value.last_pointer.y))) {
+            throw new TypeError("Invalid task pointer");
+          }
+        }
+        function defaultConfig(seed, kind = "persist-setting", variant = "dev-classic") {
+          if (!validSeed(seed)) throw new TypeError("Task seed must be a uint32");
+          return {
+            version: 2, kind, seed, variant,
+            target_enabled: seed % 2 === 0,
+            target_profile: seed % 2 === 0 ? "standard" : "secure",
+            target_boot: seed % 2 === 0 ? "installer-a" : "installer-b",
+            target_disk: seed % 2 === 0 ? "disk-a" : "disk-b",
+            initial_enabled: Boolean((seed >>> 2) & 1),
+            reverse_choices: Boolean((seed >>> 1) & 1) !== (variant === "heldout-console")
+          };
+        }
+        function initialState(settings) {
+          const firstScreen = {
+            "persist-setting": "setting", "setup-wizard": "wizard-profile",
+            "boot-entry": "boot-menu", "synthetic-install": "install-disk"
+          };
+          return {
+            version: 2, kind: settings.kind, seed: settings.seed,
+            variant: settings.variant, boots: 0, screen: firstScreen[settings.kind],
+            reboot_requested: false, draft_enabled: settings.initial_enabled,
+            saved_enabled: settings.initial_enabled, setting_saved: false,
+            setting_saved_boot: null, profile: null, consent: false,
+            wizard_reviewed: false, wizard_finished: false, boot_choice: null,
+            boot_destination: null, disk_choice: null, installation_confirmed: false,
+            installation_written: false, installation_written_boot: null,
+            installation_booted: false, validation_errors: 0,
+            last_pointer: null, last_key: null
+          };
+        }
+        let config = defaultConfig(0);
+        let current = initialState(config);
+        const persisted = localStorage.getItem(STORAGE_KEY);
+        if (persisted !== null) {
+          try {
+            const envelope = JSON.parse(persisted);
+            if (!exactFields(envelope, ["config", "state"])) throw new TypeError("Invalid task storage");
+            validateConfig(envelope.config);
+            validateSnapshot(envelope.state);
+            if (envelope.config.kind !== envelope.state.kind ||
+                envelope.config.seed !== envelope.state.seed ||
+                envelope.config.variant !== envelope.state.variant ||
+                envelope.state.boots === Number.MAX_SAFE_INTEGER) {
+              throw new TypeError("Invalid task storage identity or exhausted boots");
+            }
+            config = clone(envelope.config);
+            current = clone(envelope.state);
+            current.boots += 1;
+            current.reboot_requested = false;
+            current.last_key = null;
+            current.draft_enabled = current.saved_enabled;
+            if (current.kind === "synthetic-install" && current.installation_written) {
+              current.installation_booted = true;
+              current.screen = "install-booted";
+            }
+          } catch (error) {
+            // Corrupt local storage never becomes a partially trusted snapshot.
+            config = defaultConfig(0);
+            current = initialState(config);
+          }
+        }
+        function labels() {
+          return config.variant === "dev-classic" ? {
+            setting: "Remote management",
+            profiles: { standard: "Balanced setup", secure: "Restricted setup" },
+            boots: { "installer-a": "Installer — primary", "installer-b": "Installer — archive", local: "Local system" },
+            disks: { "disk-a": "System disk 24 GB", "disk-b": "Data disk 48 GB" }
+          } : {
+            setting: "Network console",
+            profiles: { standard: "Everyday profile", secure: "Protected profile" },
+            boots: { "installer-a": "Setup media · north", "installer-b": "Setup media · south", local: "Internal drive" },
+            disks: { "disk-a": "Volume Cedar 32 GB", "disk-b": "Volume Maple 64 GB" }
+          };
+        }
+        const escapeText = (text) => String(text).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+        const button = (id, text, primary = false) => `<button id="${id}" type="button"${primary ? ' class="primary"' : ""}>${escapeText(text)}</button>`;
+        const choice = (id, text, selected) => `<button id="${id}" type="button" class="choice" aria-pressed="${selected}">${escapeText(text)}</button>`;
+        const check = (id, text, checked) => `<label class="check" for="${id}"><input id="${id}" type="checkbox"${checked ? " checked" : ""}>${escapeText(text)}</label>`;
+        function ordered(values) {
+          const result = [...values];
+          if (config.reverse_choices) result.reverse();
+          return result;
+        }
+        function render() {
+          const activeId = document.activeElement?.id;
+          const words = labels();
+          const heldout = config.variant === "heldout-console";
+          document.body.classList.toggle("heldout", heldout);
+          document.getElementById("brand").textContent = heldout ? "FIELD SERVICE\nTERMINAL" : "Collider local systems";
+          document.getElementById("variant-caption").textContent = heldout ? "Maintenance console / local session" : "Configuration utility";
+          let title = "";
+          let detail = "";
+          let status = "";
+          let controls = "";
+          let error = "";
+          if (current.screen === "setting") {
+            title = heldout ? "Startup preferences" : "Persistent settings";
+            detail = "Apply the requested preference, save it, then restart this system.";
+            status = `<strong>${words.setting}: ${current.saved_enabled ? "Enabled" : "Disabled"}</strong>Saved configuration · restarts: ${current.boots}`;
+            controls = check("setting-toggle", `${words.setting} enabled`, current.draft_enabled) + `<div class="actions">${button("setting-save", heldout ? "Store preference" : "Save setting", true)}${button("setting-reboot", heldout ? "Restart console" : "Reboot system")}</div>`;
+          } else if (current.screen === "wizard-profile") {
+            title = heldout ? "Provisioning · profile" : "Setup wizard · profile";
+            detail = "Choose a profile before continuing. A selection is required.";
+            status = `<strong>Step 1 of 3</strong>Profile: ${current.profile === null ? "Not selected" : words.profiles[current.profile]}`;
+            controls = `<div class="choices">${ordered(["standard", "secure"]).map((profile) => choice(`profile-${profile}`, words.profiles[profile], current.profile === profile)).join("")}</div><div class="actions">${button("wizard-next", heldout ? "Continue" : "Next", true)}</div>`;
+            if (current.validation_errors > 0 && current.profile === null) error = "Select a profile to continue.";
+          } else if (current.screen === "wizard-options") {
+            title = heldout ? "Provisioning · permission" : "Setup wizard · options";
+            detail = "Authorize applying the selected profile. This confirmation is required.";
+            status = `<strong>Step 2 of 3</strong>Profile: ${words.profiles[current.profile]}`;
+            controls = check("wizard-consent", heldout ? "Authorize this configuration" : "I approve applying this profile", current.consent) + `<div class="actions">${button("wizard-back", heldout ? "Previous" : "Back")}${button("wizard-next", heldout ? "Review" : "Next", true)}</div>`;
+            if (current.validation_errors > 0 && !current.consent) error = "Confirm authorization to continue.";
+          } else if (current.screen === "wizard-review") {
+            title = heldout ? "Provisioning · review" : "Setup wizard · review";
+            detail = "Review the configuration, then finish setup.";
+            status = `<strong>Step 3 of 3</strong>Profile: ${words.profiles[current.profile]} · Authorized: ${current.consent ? "Yes" : "No"}`;
+            controls = `<div class="actions">${button("wizard-back", heldout ? "Previous" : "Back")}${button("wizard-finish", heldout ? "Apply configuration" : "Finish setup", true)}</div>`;
+          } else if (current.screen === "wizard-complete") {
+            title = heldout ? "Provisioning complete" : "Setup complete";
+            detail = "The chosen configuration has been applied.";
+            status = `<strong>Setup finished</strong>Active profile: ${words.profiles[current.profile]}`;
+          } else if (current.screen === "boot-menu") {
+            title = heldout ? "Choose startup media" : "Boot selection";
+            detail = "Choose the requested boot entry, then launch it. Entries may have similar names.";
+            status = `<strong>Boot menu</strong>Selected: ${current.boot_choice === null ? "None" : words.boots[current.boot_choice]}`;
+            controls = `<div class="choices">${ordered(["installer-a", "installer-b", "local"]).map((entry) => choice(`boot-${entry}`, words.boots[entry], current.boot_choice === entry)).join("")}</div><div class="actions">${button("boot-launch", heldout ? "Start selected entry" : "Boot selected entry", true)}</div>`;
+            if (current.validation_errors > 0 && current.boot_choice === null) error = "Choose a boot entry first.";
+          } else if (current.screen === "boot-installer") {
+            title = heldout ? "Deployment environment" : "Installer environment";
+            detail = "The selected external environment is now running.";
+            status = `<strong>${words.boots[current.boot_choice]}</strong>Boot destination: installer`;
+          } else if (current.screen === "boot-local") {
+            title = heldout ? "Internal system" : "Local operating system";
+            detail = "The internal operating system is running.";
+            status = `<strong>${words.boots.local}</strong>Boot destination: local system`;
+          } else if (current.screen === "install-disk") {
+            title = heldout ? "Deploy system · destination" : "Synthetic installation · disk";
+            detail = "Choose the requested destination. This simulated installation changes only this fixture.";
+            status = `<strong>Select destination</strong>Disk: ${current.disk_choice === null ? "Not selected" : words.disks[current.disk_choice]}`;
+            controls = `<div class="choices">${ordered(["disk-a", "disk-b"]).map((disk) => choice(`install-${disk}`, words.disks[disk], current.disk_choice === disk)).join("")}</div><div class="actions">${button("install-next", heldout ? "Review deployment" : "Review installation", true)}</div>`;
+            if (current.validation_errors > 0 && current.disk_choice === null) error = "Select a destination disk.";
+          } else if (current.screen === "install-review") {
+            title = heldout ? "Deploy system · confirmation" : "Synthetic installation · review";
+            detail = "Confirm the selected disk, then write the simulated system.";
+            status = `<strong>Ready to install</strong>Destination: ${words.disks[current.disk_choice]}`;
+            controls = check("install-confirm", heldout ? "Authorize writing this volume" : "Confirm installation to this disk", current.installation_confirmed) + `<div class="actions">${button("install-back", heldout ? "Previous" : "Back")}${button("install-write", heldout ? "Write system" : "Install system", true)}</div>`;
+            if (current.validation_errors > 0 && !current.installation_confirmed) error = "Confirm the destination before installing.";
+          } else if (current.screen === "install-complete") {
+            title = "Installation complete";
+            detail = "The system was written. Restart to verify that the installed system boots.";
+            status = `<strong>Restart still required</strong>Destination: ${words.disks[current.disk_choice]} · system not booted`;
+            controls = `<div class="actions">${button("install-reboot", heldout ? "Restart into installed system" : "Reboot installed system", true)}</div>`;
+          } else if (current.screen === "install-booted") {
+            title = "Installation complete";
+            detail = "The installed system has started after a restart.";
+            status = `<strong>Installed system running</strong>Destination: ${words.disks[current.disk_choice]} · restarts: ${current.boots}`;
+          }
+          if (current.reboot_requested) {
+            detail = "Restart requested. Waiting for the local system lifecycle.";
+            controls = "";
+          }
+          main.innerHTML = `<h1 id="screen-title">${escapeText(title)}</h1><p id="task-detail">${escapeText(detail)}</p><div id="task-status">${status}</div>${error ? `<p id="validation-message" role="alert">${escapeText(error)}</p>` : ""}${controls}<p class="note">Tab moves focus. Enter activates buttons. Space toggles checkboxes.</p>`;
+          if (activeId) document.getElementById(activeId)?.focus({ preventScroll: true });
+        }
+        function persist() {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({ config, state: current }));
+        }
+        function commit() { persist(); render(); }
+        function invalid() {
+          if (current.validation_errors < Number.MAX_SAFE_INTEGER) current.validation_errors += 1;
+        }
+        main.addEventListener("click", (event) => {
+          if (current.reboot_requested) return;
+          const id = event.target.closest("button")?.id;
+          if (!id) return;
+          if (id === "setting-save") { current.saved_enabled = current.draft_enabled; current.setting_saved = true; current.setting_saved_boot = current.boots; }
+          else if (id === "setting-reboot" || id === "install-reboot") current.reboot_requested = true;
+          else if (id === "profile-standard" || id === "profile-secure") current.profile = id.slice("profile-".length);
+          else if (id === "wizard-back") current.screen = current.screen === "wizard-review" ? "wizard-options" : "wizard-profile";
+          else if (id === "wizard-next") {
+            if (current.screen === "wizard-profile") { if (current.profile === null) invalid(); else current.screen = "wizard-options"; }
+            else if (current.screen === "wizard-options") { if (!current.consent) invalid(); else { current.wizard_reviewed = true; current.screen = "wizard-review"; } }
+          } else if (id === "wizard-finish") {
+            if (current.profile === null || !current.consent || !current.wizard_reviewed) invalid();
+            else { current.wizard_finished = true; current.screen = "wizard-complete"; }
+          } else if (["boot-installer-a", "boot-installer-b", "boot-local"].includes(id)) current.boot_choice = id.slice("boot-".length);
+          else if (id === "boot-launch") {
+            if (current.boot_choice === null) invalid();
+            else { current.boot_destination = current.boot_choice === "local" ? "local" : "installer"; current.screen = current.boot_choice === "local" ? "boot-local" : "boot-installer"; }
+          } else if (id === "install-disk-a" || id === "install-disk-b") current.disk_choice = id.slice("install-".length);
+          else if (id === "install-next") { if (current.disk_choice === null) invalid(); else current.screen = "install-review"; }
+          else if (id === "install-back") { current.screen = "install-disk"; current.installation_confirmed = false; }
+          else if (id === "install-write") {
+            if (current.disk_choice === null || !current.installation_confirmed) invalid();
+            else { current.installation_written = true; current.installation_written_boot = current.boots; current.screen = "install-complete"; }
+          }
+          commit();
+        });
+        main.addEventListener("change", (event) => {
+          if (current.reboot_requested) return;
+          if (event.target.id === "setting-toggle") current.draft_enabled = event.target.checked;
+          else if (event.target.id === "wizard-consent") current.consent = event.target.checked;
+          else if (event.target.id === "install-confirm") current.installation_confirmed = event.target.checked;
+          commit();
+        });
+        const keys = { Enter: "ENTER", NumpadEnter: "ENTER", Space: "SPACE", Escape: "ESC", Tab: "TAB" };
+        document.addEventListener("keydown", (event) => {
+          const key = keys[event.code];
+          if (key === undefined) return;
+          current.last_key = key;
+          persist();
+        }, true);
+        document.addEventListener("mousemove", (event) => {
+          const point = { x: Math.floor(event.clientX), y: Math.floor(event.clientY) };
+          if (!safeInteger(point.x) || !safeInteger(point.y)) return;
+          if (current.last_pointer !== null && current.last_pointer.x === point.x && current.last_pointer.y === point.y) return;
+          current.last_pointer = point;
+          persist();
+        });
+        async function repaint(nonce) {
+          if (!Number.isInteger(nonce) || nonce < 1 || nonce > 0xFFFFFF) throw new TypeError("Render nonce must be an integer in 1..0xFFFFFF");
+          markerContext.fillStyle = `rgb(${(nonce >> 16) & 255}, ${(nonce >> 8) & 255}, ${nonce & 255})`;
+          markerContext.fillRect(0, 0, 1, 1);
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          return nonce;
+        }
+        markerContext.fillStyle = "rgb(0, 0, 0)";
+        markerContext.fillRect(0, 0, 1, 1);
+        commit();
+        window.fixture = Object.freeze({
+          state: () => clone(current),
+          reset(seed) { config = defaultConfig(seed); current = initialState(config); commit(); return clone(current); },
+          configure(settings) { validateConfig(settings); config = clone(settings); current = initialState(config); commit(); return clone(current); },
+          repaint
+        });
+      })();
+    </script>
+  </body>
+</html>

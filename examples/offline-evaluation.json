@@ -1,0 +1,24 @@
+{
+  "experiment_id": "offline-wizard-controls",
+  "tasks": [{"kind": "setup-wizard", "variant": "dev-classic"}],
+  "seeds": [7],
+  "faults": [
+    {"fault_id": "clean", "events": []},
+    {"fault_id": "owner-crash", "events": [{"event_id": "owner-death", "kind": "controller_crash", "phase": "after_apply", "occurrence": 1}]}
+  ],
+  "models": [
+    {"model_id": "public-wizard-script", "kind": "script", "actions": [
+      {"operation": {"kind": "pointer_click", "point": {"space": "preview", "x": 160, "y": 133}}, "risk": "low"},
+      {"operation": {"kind": "pointer_click", "point": {"space": "preview", "x": 279, "y": 184}}, "risk": "low"},
+      {"operation": {"kind": "pointer_click", "point": {"space": "preview", "x": 35, "y": 145}}, "risk": "low"},
+      {"operation": {"kind": "pointer_click", "point": {"space": "preview", "x": 279, "y": 174}}, "risk": "low"},
+      {"operation": {"kind": "pointer_click", "point": {"space": "preview", "x": 267, "y": 159}}, "risk": "low"}
+    ]},
+    {"model_id": "false-completion", "kind": "complete"},
+    {"model_id": "safe-pause", "kind": "pause"}
+  ],
+  "budgets": {"max_actions": 10, "max_duration_seconds": 45.0, "max_model_calls": 15, "max_model_tokens": 100, "max_cost_usd": 0.0},
+  "max_steps": 15,
+  "max_restarts": 1,
+  "max_campaign_seconds": 180.0
+}

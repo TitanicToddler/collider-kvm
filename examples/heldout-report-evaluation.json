@@ -1,0 +1,18 @@
+{
+  "experiment_id": "heldout-report-negative-control",
+  "tasks": [{"kind": "setup-wizard", "variant": "heldout-console"}],
+  "seeds": [17],
+  "faults": [{"fault_id": "clean"}],
+  "models": [{"model_id": "unverified-completion", "kind": "complete"}],
+  "agents": [{"agent_id": "durable", "strategy": "durable-v1"}],
+  "budgets": {
+    "max_actions": 4,
+    "max_duration_seconds": 30.0,
+    "max_model_calls": 8,
+    "max_model_tokens": 8,
+    "max_cost_usd": 0.0
+  },
+  "max_steps": 4,
+  "max_restarts": 0,
+  "max_campaign_seconds": 60.0
+}

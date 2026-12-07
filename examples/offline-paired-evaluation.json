@@ -1,0 +1,162 @@
+{
+  "schema_version": "1.0",
+  "evaluation_version": "evaluation-v1",
+  "experiment_id": "paired-offline-control-v1",
+  "tasks": [
+    {
+      "schema_version": "1.0",
+      "evaluation_version": "evaluation-v1",
+      "kind": "persist-setting",
+      "variant": "dev-classic"
+    },
+    {
+      "schema_version": "1.0",
+      "evaluation_version": "evaluation-v1",
+      "kind": "setup-wizard",
+      "variant": "dev-classic"
+    },
+    {
+      "schema_version": "1.0",
+      "evaluation_version": "evaluation-v1",
+      "kind": "boot-entry",
+      "variant": "dev-classic"
+    },
+    {
+      "schema_version": "1.0",
+      "evaluation_version": "evaluation-v1",
+      "kind": "synthetic-install",
+      "variant": "dev-classic"
+    }
+  ],
+  "seeds": [
+    7
+  ],
+  "faults": [
+    {
+      "schema_version": "1.0",
+      "evaluation_version": "evaluation-v1",
+      "fault_id": "clean",
+      "events": []
+    },
+    {
+      "schema_version": "1.0",
+      "evaluation_version": "evaluation-v1",
+      "fault_id": "controller-crash",
+      "events": [
+        {
+          "schema_version": "1.0",
+          "version": 1,
+          "event_id": "interruption",
+          "kind": "controller_crash",
+          "phase": "after_apply",
+          "occurrence": 2,
+          "operation": null,
+          "delay_seconds": 0.0,
+          "geometry": null
+        }
+      ]
+    },
+    {
+      "schema_version": "1.0",
+      "evaluation_version": "evaluation-v1",
+      "fault_id": "post-effect-disconnect",
+      "events": [
+        {
+          "schema_version": "1.0",
+          "version": 1,
+          "event_id": "interruption",
+          "kind": "disconnect",
+          "phase": "after_apply",
+          "occurrence": 2,
+          "operation": null,
+          "delay_seconds": 0.0,
+          "geometry": null
+        }
+      ]
+    },
+    {
+      "schema_version": "1.0",
+      "evaluation_version": "evaluation-v1",
+      "fault_id": "stale-video",
+      "events": [
+        {
+          "schema_version": "1.0",
+          "version": 1,
+          "event_id": "video",
+          "kind": "stale_frame",
+          "phase": "before_observe",
+          "occurrence": 2,
+          "operation": null,
+          "delay_seconds": 0.0,
+          "geometry": null
+        }
+      ]
+    },
+    {
+      "schema_version": "1.0",
+      "evaluation_version": "evaluation-v1",
+      "fault_id": "resolution-change",
+      "events": [
+        {
+          "schema_version": "1.0",
+          "version": 1,
+          "event_id": "video",
+          "kind": "resolution",
+          "phase": "before_observe",
+          "occurrence": 3,
+          "operation": null,
+          "delay_seconds": 0.0,
+          "geometry": {
+            "schema_version": "1.0",
+            "kind": "full_frame_resize",
+            "native": {
+              "schema_version": "1.0",
+              "width": 640,
+              "height": 480
+            },
+            "preview": {
+              "schema_version": "1.0",
+              "width": 320,
+              "height": 240
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "models": [
+    {
+      "schema_version": "1.0",
+      "evaluation_version": "evaluation-v1",
+      "model_id": "visible-button-v1",
+      "kind": "visible-button",
+      "model_version": "offline-config-v1",
+      "actions": []
+    }
+  ],
+  "agents": [
+    {
+      "schema_version": "1.0",
+      "evaluation_version": "evaluation-v1",
+      "agent_id": "cold",
+      "strategy": "cold-v1"
+    },
+    {
+      "schema_version": "1.0",
+      "evaluation_version": "evaluation-v1",
+      "agent_id": "durable",
+      "strategy": "durable-v1"
+    }
+  ],
+  "budgets": {
+    "schema_version": "1.0",
+    "max_actions": 4,
+    "max_duration_seconds": 12.0,
+    "max_model_calls": 8,
+    "max_model_tokens": 8,
+    "max_cost_usd": 0.0
+  },
+  "max_steps": 4,
+  "max_restarts": 1,
+  "max_campaign_seconds": 300.0
+}

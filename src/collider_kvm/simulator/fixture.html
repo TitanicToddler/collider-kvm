@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+    <title>Collider local control fixture</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: system-ui, sans-serif;
+        background: #17222e;
+        color: #edf3f8;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+      body { display: grid; place-items: center; }
+      #screen {
+        width: min(88vw, 48rem);
+        padding: clamp(12px, 3vw, 36px);
+        border: 1px solid #526477;
+        border-radius: 12px;
+        background: #213142;
+      }
+      h1 { margin: 0 0 8px; font-size: clamp(20px, 4vw, 32px); }
+      p { margin: 0 0 24px; line-height: 1.5; color: #c3d1de; }
+      dl {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin: 0 0 24px;
+      }
+      dt, dd { margin: 0; }
+      dd { text-align: right; font-weight: 700; }
+      .controls { display: flex; gap: 4%; }
+      button {
+        width: 48%;
+        min-height: 48px;
+        padding: 12px;
+        border: 1px solid #9cb9d3;
+        border-radius: 6px;
+        background: #33546f;
+        color: #fff;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:hover { background: #426b8b; }
+      button:focus-visible { outline: 3px solid #ffda7c; outline-offset: 3px; }
+      .help { margin: 20px 0 0; font-size: 13px; }
+      #render-marker {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 1px;
+        height: 1px;
+        z-index: 2147483647;
+        pointer-events: none;
+        image-rendering: pixelated;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="screen" aria-labelledby="heading">
+      <h1 id="heading">Local control panel</h1>
+      <p>Change a setting or advance the counter. Changes persist after a reload.</p>
+      <dl>
+        <dt>Setting</dt><dd id="enabled">Disabled</dd>
+        <dt>Counter</dt><dd id="counter">0</dd>
+        <dt>Reboots</dt><dd id="boots">0</dd>
+      </dl>
+      <div class="controls">
+        <button id="toggle" type="button">Enable setting</button>
+        <button id="increment" type="button">Increment counter</button>
+      </div>
+      <p class="help">Enter increments the counter. Space toggles the setting. Tab moves focus.</p>
+    </main>
+    <canvas id="render-marker" width="1" height="1" aria-hidden="true"></canvas>
+    <script>
+      "use strict";
+
+      // Private fixture implementation and harness API. These objects are never
+      // agent input or agent tools; agents receive screenshots and KVM actions.
+      (() => {
+        const STORAGE_KEY = "collider-fixture-v1";
+        const FIELDS = [
+          "version", "seed", "enabled", "counter", "boots", "last_pointer", "last_key"
+        ];
+        const enabled = document.getElementById("enabled");
+        const counter = document.getElementById("counter");
+        const boots = document.getElementById("boots");
+        const toggle = document.getElementById("toggle");
+        const increment = document.getElementById("increment");
+        const marker = document.getElementById("render-marker");
+        const markerContext = marker.getContext("2d", { alpha: false });
+
+        function clone(value) {
+          return JSON.parse(JSON.stringify(value));
+        }
+
+        function validSeed(seed) {
+          return Number.isInteger(seed) && seed >= 0 && seed <= 0xFFFFFFFF;
+        }
+
+        function nonnegativeInteger(value) {
+          return Number.isSafeInteger(value) && value >= 0;
+        }
+
+        function validateSnapshot(snapshot) {
+          if (snapshot === null || typeof snapshot !== "object" ||
+              Array.isArray(snapshot) || Object.keys(snapshot).length !== FIELDS.length ||
+              !FIELDS.every((field) => Object.hasOwn(snapshot, field)) ||
+              snapshot.version !== 1 || !validSeed(snapshot.seed) ||
+              typeof snapshot.enabled !== "boolean" ||
+              !nonnegativeInteger(snapshot.counter) || !nonnegativeInteger(snapshot.boots) ||
+              !(snapshot.last_key === null ||
+                ["ENTER", "SPACE", "ESC", "TAB"].includes(snapshot.last_key))) {
+            throw new TypeError("Invalid fixture snapshot");
+          }
+          const pointer = snapshot.last_pointer;
+          if (pointer !== null &&
+              (typeof pointer !== "object" || Array.isArray(pointer) ||
+               Object.keys(pointer).length !== 2 ||
+               !Object.hasOwn(pointer, "x") || !Object.hasOwn(pointer, "y") ||
+               !nonnegativeInteger(pointer.x) || !nonnegativeInteger(pointer.y))) {
+            throw new TypeError("Invalid fixture pointer");
+          }
+        }
+
+        function initialState(seed) {
+          if (!validSeed(seed)) throw new TypeError("Fixture seed must be a uint32");
+          return {
+            version: 1,
+            seed,
+            enabled: seed % 2 === 1,
+            counter: seed % 7,
+            boots: 0,
+            last_pointer: null,
+            last_key: null
+          };
+        }
+
+        let current = initialState(0);
+        const persisted = localStorage.getItem(STORAGE_KEY);
+        if (persisted !== null) {
+          try {
+            const snapshot = JSON.parse(persisted);
+            validateSnapshot(snapshot);
+            current = clone(snapshot);
+            current.boots += 1;
+          } catch (error) {
+            // A malformed persisted fixture is a fresh seed-0 fixture, never a
+            // partially trusted snapshot. Host restore validates its own input.
+            current = initialState(0);
+          }
+        }
+
+        function persist() {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
+        }
+
+        function render() {
+          enabled.textContent = current.enabled ? "Enabled" : "Disabled";
+          counter.textContent = String(current.counter);
+          boots.textContent = String(current.boots);
+          toggle.textContent = current.enabled ? "Disable setting" : "Enable setting";
+          toggle.setAttribute("aria-pressed", String(current.enabled));
+        }
+
+        function commit() {
+          persist();
+          render();
+        }
+
+        toggle.addEventListener("click", () => {
+          current.enabled = !current.enabled;
+          commit();
+        });
+        increment.addEventListener("click", () => {
+          if (current.counter < Number.MAX_SAFE_INTEGER) current.counter += 1;
+          commit();
+        });
+
+        const keys = {
+          Enter: "ENTER", NumpadEnter: "ENTER", Space: "SPACE", Escape: "ESC", Tab: "TAB"
+        };
+        document.addEventListener("keydown", (event) => {
+          const key = keys[event.code];
+          if (key === undefined) return;
+          // Suppress native focused-button activation so a real press has one
+          // fixture effect. TAB retains the browser's ordinary focus behavior.
+          if (key === "ENTER" || key === "SPACE") event.preventDefault();
+          current.last_key = key;
+          if (key === "ENTER" && current.counter < Number.MAX_SAFE_INTEGER) current.counter += 1;
+          if (key === "SPACE") current.enabled = !current.enabled;
+          commit();
+        }, true);
+        document.addEventListener("keyup", (event) => {
+          if (keys[event.code] === "ENTER" || keys[event.code] === "SPACE") {
+            event.preventDefault();
+          }
+        }, true);
+
+        document.addEventListener("mousemove", (event) => {
+          const point = { x: Math.floor(event.clientX), y: Math.floor(event.clientY) };
+          if (current.last_pointer !== null && current.last_pointer.x === point.x &&
+              current.last_pointer.y === point.y) return;
+          current.last_pointer = point;
+          persist();
+        });
+
+        async function repaint(nonce) {
+          if (!Number.isInteger(nonce) || nonce < 1 || nonce > 0xFFFFFF) {
+            throw new TypeError("Render nonce must be an integer in 1..0xFFFFFF");
+          }
+          const red = (nonce >> 16) & 255;
+          const green = (nonce >> 8) & 255;
+          const blue = nonce & 255;
+          markerContext.fillStyle = `rgb(${red}, ${green}, ${blue})`;
+          markerContext.fillRect(0, 0, 1, 1);
+          // The host verifies the painted pixel in its native screenshot. This
+          // is simulator-only render evidence, never physical-device liveness.
+          await new Promise((resolve) => {
+            requestAnimationFrame(() => requestAnimationFrame(resolve));
+          });
+          return nonce;
+        }
+
+        markerContext.fillStyle = "rgb(0, 0, 0)";
+        markerContext.fillRect(0, 0, 1, 1);
+        commit();
+        window.fixture = Object.freeze({
+          state: () => clone(current),
+          reset(seed) {
+            current = initialState(seed);
+            commit();
+            return clone(current);
+          },
+          restore(snapshot) {
+            validateSnapshot(snapshot);
+            current = clone(snapshot);
+            commit();
+            return clone(current);
+          },
+          repaint
+        });
+      })();
+    </script>
+  </body>
+</html>

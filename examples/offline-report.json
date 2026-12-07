@@ -1,0 +1,22 @@
+{
+  "report_version": "reports-v1",
+  "sources": [
+    {
+      "label": "Offline paired control",
+      "directory": "runs/paired-offline-control",
+      "role": "offline-control",
+      "note": "Deterministic mock mechanics only. Every original result remains in its denominator; this is not the budgeted live pilot."
+    },
+    {
+      "label": "Held-out console mock negative example",
+      "directory": "runs/heldout-report-example",
+      "role": "heldout-mock",
+      "note": "Separate layout variant with deliberate unverified completion. This is not learned-policy generalization or real-model restart/transport recovery."
+    }
+  ],
+  "privacy": {
+    "literals": [],
+    "suppress_paths": ["row-0000/*"],
+    "private_evidence_links": false
+  }
+}
